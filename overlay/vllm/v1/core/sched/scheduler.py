@@ -2333,10 +2333,11 @@ class Scheduler(SchedulerInterface):
         if not cached_encoder_input_ids:
             return
 
-        # Defer the free by the drafter's look-ahead so an entry stays
-        # referenced until the drafter's read-ahead has also passed it,
-        # mirroring the shift the encoder scheduling path applies.
-        spec_lookahead = self.num_prefill_lookahead
+        # dsv41 mm free: no deferral by the drafter's look-ahead (as upstream now does). With the
+        # deferral, two adjacent images deadlock a request: the chunk ends at the second image's
+        # start, the first image's entry is never freed, the second never fits the encoder cache.
+        # The drafter reads only ahead of num_computed_tokens, and ours never reads image embeddings.
+        spec_lookahead = 0
 
         # Here, we use list(set) to avoid modifying the set while iterating
         # over it.

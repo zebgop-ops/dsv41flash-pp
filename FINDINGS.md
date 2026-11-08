@@ -502,6 +502,21 @@ rows, so the 4-request list `[1,2,3,4,5,6,8,10,12,18,24]` covers it (1.34 GiB po
 8 prose streams: 144-145 tok/s in one wave vs 86-89 tok/s in two; single-stream numbers unchanged. A mixed
 load (6 concurrent code edits + a 29k needle + an 8.6k prefill) completed with no errors or Xid.
 
+**Adjacent images deadlock a request (found 2026-11-07, three weeks into serving).** A client that
+sends several screenshots in one message got no answer for 26 minutes: its requests sat in RUNNING
+with zero tokens scheduled and the GPUs idle, while text requests kept being served at full speed.
+Cause: the scheduler frees an image's encoder-cache entry only once
+`image_end + num_prefill_lookahead <= num_computed_tokens`, and every eagle-family drafter (DSpark
+included) sets the lookahead to 1. The encoder cache holds one ~1,000-token image (budget 1088 =
+`max_num_batched_tokens`). With two images and no text between them the prefill chunk ends at the
+second image's start, which is the first image's end: the first entry is never freed (end + 1 >
+computed), the second image can never be allocated, and `_try_schedule_encoder_inputs` returns 0
+tokens for the request forever. Nothing is logged. The n-gram build (lookahead 0) did not have it;
+one image, small images, or text between the images are fine. Upstream vLLM has since dropped the
+deferral ("the drafter only reads ahead of num_computed_tokens"); `patch_mm_free.py` back-ports
+that condition (our DSpark proposer never reads image embeddings, `inputs_embeds=None`).
+`tools/mmtest.py` reproduces the case and is the check after a restart.
+
 **Not done: a packed PP hop.** Morrowmake's `VLLM_PP_PACKED_HOP` copies a hop's tensors into one buffer
 and sends it with one NCCL op (V2 runner). Here a hop carries the mHC streams, `pre_mix`, shadowed
 index-source activations and candidate blocks. Measured between two cards (NCCL over host shared memory,

@@ -2899,7 +2899,7 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/v1/core
  
 diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/v1/core/sched/scheduler.py vllm/v1/core/sched/scheduler.py
 --- image-official/v1/core/sched/scheduler.py	2026-09-09 23:38:04.000000000 -0700
-+++ vllm/v1/core/sched/scheduler.py	2026-10-17 22:29:04.862139197 -0700
++++ vllm/v1/core/sched/scheduler.py	2026-11-07 21:11:10.446596103 -0800
 @@ -1,6 +1,7 @@
  # SPDX-License-Identifier: Apache-2.0
  # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
@@ -2964,7 +2964,23 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/v1/core
                  new_token_ids.append(token_ids)
              if idx >= num_running_reqs:
                  resumed_req_ids.add(req_id)
-@@ -2486,9 +2516,17 @@
+@@ -2303,10 +2333,11 @@
+         if not cached_encoder_input_ids:
+             return
+ 
+-        # Defer the free by the drafter's look-ahead so an entry stays
+-        # referenced until the drafter's read-ahead has also passed it,
+-        # mirroring the shift the encoder scheduling path applies.
+-        spec_lookahead = self.num_prefill_lookahead
++        # dsv41 mm free: no deferral by the drafter's look-ahead (as upstream now does). With the
++        # deferral, two adjacent images deadlock a request: the chunk ends at the second image's
++        # start, the first image's entry is never freed, the second never fits the encoder cache.
++        # The drafter reads only ahead of num_computed_tokens, and ours never reads image embeddings.
++        spec_lookahead = 0
+ 
+         # Here, we use list(set) to avoid modifying the set while iterating
+         # over it.
+@@ -2486,9 +2517,17 @@
  
          return valid_requests
  

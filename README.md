@@ -171,6 +171,8 @@ overlay/patch_*.py       anchor-based, idempotent patch scripts; apply-overlay.s
                          (patch_exl3: registry, packed head/wo_a names, compressor + indexer quant config,
                          EXL3 o-projection, single-stream model — FINDINGS.md §11)
                          (patch_index_filter: per-tensor shard selection for hybrid snapshots — FINDINGS.md §12)
+                         (patch_mm_free: encoder-cache entries freed without the drafter look-ahead; adjacent
+                         images deadlocked a request under DSpark — FINDINGS.md §12; tools/mmtest.py checks it)
 overlay/make-overlay.sh  extracts pristine files from the image (for diffing / re-seeding)
 overlay/engram_ssd/      row_store.cpp + build.sh, engram_ssd.py, CPU/GPU tests
 overlay/hybrid/          cpu_experts.py, cpu_moe.cpp/.py (native CPU MoE), marlin_staged.py,
