@@ -1815,6 +1815,425 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/models/
          )
  
      def compute_logits(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
+diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/parser/deepseek_v41.py vllm/parser/deepseek_v41.py
+--- image-official/parser/deepseek_v41.py	2026-12-14 13:51:04.382435141 -0800
++++ vllm/parser/deepseek_v41.py	2026-12-14 13:52:16.370119770 -0800
+@@ -5,11 +5,11 @@
+ import functools
+ from dataclasses import replace
+ 
+-import regex as re
+-
+ from vllm.parser.deepseek_v4 import (
+     DeepSeekV4Parser,
+     _dsml_arg_converter,
++    _dsml_arg_value_extender,
++    _param_patterns,
+     deepseek_v4_config,
+ )
+ from vllm.parser.engine.parser_engine_config import ParserEngineConfig
+@@ -21,17 +21,12 @@
+ DSML_PARAM_START = "<｜DSML｜ parameter"
+ DSML_PARAM_CLOSE = "</｜DSML｜ parameter>"
+ 
+-_PARAM_RE = re.compile(
+-    r'<｜DSML｜ parameter\s+name="([^"]+)"\s+string="(true|false)">'
+-    r"(.*?)"
+-    r"(?:</｜DSML｜ parameter>|(?=<｜DSML｜ parameter\s+name=))",
+-    re.DOTALL,
+-)
+-_PARTIAL_PARAM_RE = re.compile(
+-    r'<｜DSML｜ parameter\s+name="([^"]+)"\s+string="(true|false)">'
+-    r"(.*)$",
+-    re.DOTALL,
+-)
++# dsv41 parser tools: V4's ``tool_calls`` wrapper name with V4.1's spacing (vllm#62517). This engine takes one
++# literal per terminal, so the variant is a second terminal with the transitions of the first.
++DSML_TOOL_START_V4NAME = "<｜DSML｜ tool_calls>"
++DSML_TOOL_END_V4NAME = "</｜DSML｜ tool_calls>"
++
++_PARAM_RE, _PARTIAL_PARAM_RE = _param_patterns(DSML_PARAM_START, DSML_PARAM_CLOSE)
+ 
+ 
+ @functools.cache
+@@ -44,16 +39,31 @@
+         "INVOKE_END": DSML_INVOKE_END,
+         "PARAM_START": DSML_PARAM_START,
+         "PARAM_CLOSE": DSML_PARAM_CLOSE,
++        "TOOL_START_V4NAME": DSML_TOOL_START_V4NAME,
++        "TOOL_END_V4NAME": DSML_TOOL_END_V4NAME,
+     }
++    transitions = dict(config.transitions)
++    for (state, terminal), transition in config.transitions.items():
++        if terminal in ("TOOL_START", "TOOL_END"):
++            transitions[(state, terminal + "_V4NAME")] = transition
+     return replace(
+         config,
+         name="deepseek_v41",
+         terminals=terminals,
++        transitions=transitions,
+         token_id_terminals={key: terminals[key] for key in config.token_id_terminals},
+         arg_converter=functools.partial(
+             _dsml_arg_converter,
+             param_re=_PARAM_RE,
+             partial_param_re=_PARTIAL_PARAM_RE,
++            param_start=DSML_PARAM_START,
++        ),
++        arg_value_extender=functools.partial(
++            _dsml_arg_value_extender,
++            param_re=_PARAM_RE,
++            partial_param_re=_PARTIAL_PARAM_RE,
++            param_start=DSML_PARAM_START,
++            param_close=DSML_PARAM_CLOSE,
+         ),
+     )
+ 
+diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/parser/deepseek_v4.py vllm/parser/deepseek_v4.py
+--- image-official/parser/deepseek_v4.py	2026-12-14 13:51:03.970141984 -0800
++++ vllm/parser/deepseek_v4.py	2026-12-14 13:52:16.370010202 -0800
+@@ -50,18 +50,39 @@
+ DSML_PARAM_START = f"<{_DSML}parameter"
+ DSML_PARAM_CLOSE = f"</{_DSML}parameter>"
+ 
+-_ESCAPED_DSML = re.escape(_DSML)
+-_PARAM_RE = re.compile(
+-    rf'<{_ESCAPED_DSML}parameter\s+name="([^"]+)"\s+string="(true|false)">'
+-    rf"(.*?)"
+-    rf"(?:</{_ESCAPED_DSML}parameter>|(?=<{_ESCAPED_DSML}parameter\s+name=))",
+-    re.DOTALL,
+-)
+-_PARTIAL_PARAM_RE = re.compile(
+-    rf'<{_ESCAPED_DSML}parameter\s+name="([^"]+)"\s+string="(true|false)">'
+-    rf"(.*)$",
+-    re.DOTALL,
+-)
++# dsv41 parser tools (vllm#58780 and follow-ups)
++def _param_patterns(param_start: str, param_close: str) -> tuple[re.Pattern, re.Pattern]:
++    """Complete and trailing-partial parameter regexes for one DSML dialect.
++
++    The `string` attribute is optional: the model sometimes omits it, and dropping such a parameter hands the
++    client a tool call with no arguments. The trailing-partial regex captures the open value up to the end of
++    the text; `_match_open_param` holds back an unfinished next parameter tag.
++    """
++    start, close = re.escape(param_start), re.escape(param_close)
++    head = rf'{start}\s+name="([^"]+)"(?:\s+string="([^"]*)")?\s*>'
++    return (
++        re.compile(rf"{head}(.*?)(?:{close}|(?={start}\s+name=))", re.DOTALL),
++        re.compile(rf"{head}(.*)\Z", re.DOTALL),
++    )
++
++
++_PARAM_RE, _PARTIAL_PARAM_RE = _param_patterns(DSML_PARAM_START, DSML_PARAM_CLOSE)
++
++
++def _match_open_param(raw_args: str, pos: int, partial_param_re: re.Pattern, param_start: str):
++    """(name, is_str, value, held_back) for the trailing open parameter, or None.
++
++    An unfinished next parameter tag (`param_start` with no `>` after it) is cut from the value;
++    `held_back` reports whether that happened.
++    """
++    pm = partial_param_re.search(raw_args, pos)
++    if pm is None:
++        return None
++    value = pm.group(3)
++    cut = value.find(param_start, value.rfind(">") + 1)
++    if cut >= 0:
++        return pm.group(1), pm.group(2), value[:cut], True
++    return pm.group(1), pm.group(2), value, False
+ 
+ 
+ def _dsml_arg_converter(
+@@ -70,10 +91,12 @@
+     *,
+     param_re: re.Pattern = _PARAM_RE,
+     partial_param_re: re.Pattern = _PARTIAL_PARAM_RE,
++    param_start: str = DSML_PARAM_START,
+ ) -> str:
+     params: dict[str, object] = {}
+ 
+     last_end = 0
++    # A missing ``string`` attribute is treated like ``string="false"``: try JSON, fall back to the text.
+     for m in param_re.finditer(raw_args):
+         name, is_str, value = m.group(1), m.group(2), m.group(3)
+         if is_str == "true":
+@@ -86,9 +109,9 @@
+         last_end = m.end()
+ 
+     if partial:
+-        pm = partial_param_re.search(raw_args, last_end)
+-        if pm:
+-            name, is_str, value = pm.group(1), pm.group(2), pm.group(3)
++        open_param = _match_open_param(raw_args, last_end, partial_param_re, param_start)
++        if open_param:
++            name, is_str, value, _ = open_param
+             if is_str == "true":
+                 params[name] = value
+             else:
+@@ -98,6 +121,57 @@
+     return json.dumps(params, ensure_ascii=False)
+ 
+ 
++_JSON_VALUE_START = frozenset('{["-0123456789tfnNI')
++
++
++def _cannot_start_json(value: str) -> bool:
++    stripped = value.lstrip(" \t\r\n")
++    return bool(stripped) and stripped[0] not in _JSON_VALUE_START
++
++
++def _dsml_arg_value_extender(
++    raw_args: str,
++    *,
++    param_re: re.Pattern = _PARAM_RE,
++    partial_param_re: re.Pattern = _PARTIAL_PARAM_RE,
++    param_start: str = DSML_PARAM_START,
++    param_close: str = DSML_PARAM_CLOSE,
++):
++    # ``arg_structural_chars`` skips every delta without ``>``, so a long string value would wait for its
++    # closing tag. Extend the open trailing value instead. A non-string value that cannot start JSON never
++    # parses, so the converter already drops it until its tag closes: extend it with no output. The lexer can
++    # flush a held partial tag as text, so keep a tail to catch a tag split across deltas.
++    names = set()
++    last_end = 0
++    for m in param_re.finditer(raw_args):
++        names.add(m.group(1))
++        last_end = m.end()
++    open_param = _match_open_param(raw_args, last_end, partial_param_re, param_start)
++    if open_param is None:
++        return None
++    name, is_str, value, held_back = open_param
++    if name in names or held_back:
++        return None
++    streams = is_str == "true"
++    if not streams and not _cannot_start_json(value):
++        return None
++
++    keep = max(len(param_start), len(param_close)) - 1
++    tail = raw_args[-keep:]
++
++    def extend(delta: str):
++        nonlocal tail
++        text = tail + delta
++        if param_start in text or param_close in text:
++            return None
++        tail = text[-keep:]
++        if not streams:
++            return ""
++        return json.dumps(delta, ensure_ascii=False)[1:-1]
++
++    return extend
++
++
+ def _unwrap_wrapper_args(
+     args_json: str,
+     tools: list[Tool] | None,
+@@ -183,6 +257,11 @@
+                 ParserState.TOOL_NAME,
+                 (EventType.TOOL_CALL_START,),
+             ),
++            # an invoke without the wrapper opener is still a tool call
++            (ParserState.CONTENT, "INVOKE_PREFIX"): Transition(
++                ParserState.TOOL_NAME,
++                (EventType.TOOL_CALL_START,),
++            ),
+             (ParserState.TOOL_NAME, "INVOKE_NAME_END"): Transition(
+                 ParserState.TOOL_ARGS,
+                 (),
+@@ -192,7 +271,7 @@
+                 (EventType.TOOL_CALL_END,),
+             ),
+             (ParserState.TOOL_ARGS, "TOOL_END"): Transition(
+-                ParserState.CONTENT,
++                ParserState.TOOL_BETWEEN,
+                 (EventType.TOOL_CALL_END,),
+             ),
+             # Parallel tool calls
+@@ -200,8 +279,13 @@
+                 ParserState.TOOL_NAME,
+                 (EventType.TOOL_CALL_START,),
+             ),
++            # A tool call ends the turn: stay in TOOL_BETWEEN so any text after the block is dropped.
+             (ParserState.TOOL_BETWEEN, "TOOL_END"): Transition(
+-                ParserState.CONTENT,
++                ParserState.TOOL_BETWEEN,
++                (),
++            ),
++            (ParserState.TOOL_BETWEEN, "TOOL_START"): Transition(
++                ParserState.TOOL_PREAMBLE,
+                 (),
+             ),
+         },
+@@ -213,6 +297,7 @@
+         },
+         arg_converter=_dsml_arg_converter,
+         arg_structural_chars=frozenset(">"),
++        arg_value_extender=_dsml_arg_value_extender,
+         strip_content_whitespace_with_tools=False,
+         tool_args_json=False,
+     )
+diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/parser/engine/parser_engine_config.py vllm/parser/engine/parser_engine_config.py
+--- image-official/parser/engine/parser_engine_config.py	2026-12-14 13:51:05.175162783 -0800
++++ vllm/parser/engine/parser_engine_config.py	2026-12-14 13:52:16.369288206 -0800
+@@ -24,6 +24,10 @@
+ 
+ from vllm.parser.engine.events import EventType
+ 
++# dsv41 parser tools: maps a raw argument delta to the JSON text it appends to the open trailing value, or
++# returns None when the delta may change anything else.
++ArgValueExtender = Callable[[str], "str | None"]
++
+ 
+ class ParserState(Enum):
+     CONTENT = auto()
+@@ -81,6 +85,10 @@
+ 
+     arg_structural_chars: frozenset[str] | None = None
+ 
++    # Called with the raw argument text when its converted JSON ends in an open value; returns an extender for
++    # that value, or None. Streaming skips ``arg_converter`` for every delta the extender accepts.
++    arg_value_extender: Callable[[str], "ArgValueExtender | None"] | None = None
++
+     # Special tokens exempt from auto-drop but not state-machine terminals.
+     preserve_tokens: frozenset[str] = field(default_factory=frozenset)
+ 
+diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/parser/engine/parser_engine.py vllm/parser/engine/parser_engine.py
+--- image-official/parser/engine/parser_engine.py	2026-12-14 13:51:04.764155689 -0800
++++ vllm/parser/engine/parser_engine.py	2026-12-14 13:52:16.369826014 -0800
+@@ -54,6 +54,8 @@
+         "name_sent",
+         "string_keys",
+         "streamed_json",
++        "extend_open_value",   # dsv41 parser tools
++        "open_value_streams",
+     )
+ 
+     def __init__(self) -> None:
+@@ -64,6 +66,8 @@
+         self.name_sent: bool = False
+         self.string_keys: set[str] | None = None
+         self.streamed_json: str = ""
++        self.extend_open_value = None
++        self.open_value_streams: bool = False
+ 
+     @property
+     def args(self) -> str:
+@@ -126,6 +130,7 @@
+ 
+         self._arg_converter = parser_engine_config.arg_converter
+         self._arg_structural_chars = parser_engine_config.arg_structural_chars
++        self._arg_value_extender = parser_engine_config.arg_value_extender
+         self._stream_arg_deltas = parser_engine_config.stream_arg_deltas
+         self._strip_trailing_reasoning_ws = (
+             parser_engine_config.strip_trailing_reasoning_whitespace
+@@ -293,7 +298,9 @@
+         return args, changed
+ 
+     @staticmethod
+-    def _safe_arg_prefix(json_str: str, string_keys: set[str] | None = None) -> str:
++    def _safe_arg_prefix(
++        json_str: str, string_keys: set[str] | None = None
++    ) -> tuple[str, bool]:
+         """Return the prefix of *json_str* up to the last top-level value.
+ 
+         Middle values (followed by a comma) are stable across streaming
+@@ -303,6 +310,9 @@
+         String values for keys in ``string_keys`` are prefix-stable, so stream
+         their unterminated content instead of buffering long arguments until
+         the closing tag arrives.
++
++        Also returns whether the prefix ends inside that streamed trailing
++        string value.
+         """
+         last_colon = -1
+         last_key: str | None = None
+@@ -335,14 +345,14 @@
+                 last_key = pending_key
+                 pending_key = None
+         if last_colon < 0:
+-            return ""
++            return "", False
+         end = last_colon + 1
+         while end < len(json_str) and json_str[end] in (" ", "\t", "\n", "\r"):
+             end += 1
+         if end >= len(json_str) or json_str[end] != '"':
+-            return json_str[:end]
++            return json_str[:end], False
+         if string_keys is not None and last_key not in string_keys:
+-            return json_str[:end]
++            return json_str[:end], False
+ 
+         escape = False
+         for i in range(end + 1, len(json_str)):
+@@ -354,8 +364,8 @@
+                 escape = True
+                 continue
+             if c == '"':
+-                return json_str[:i]
+-        return json_str
++                return json_str[:i], True
++        return json_str, True
+ 
+     @staticmethod
+     def _streamable_string_keys(properties: dict) -> set[str] | None:
+@@ -952,11 +962,21 @@
+         if not self._stream_arg_deltas:
+             return None
+ 
+-        structural = self._arg_structural_chars
+-        if structural is not None and structural.isdisjoint(raw_delta):
+-            return None
+-
+         slot = self._tool_slots[idx]
++        if slot.extend_open_value is not None:
++            # dsv41 parser tools: this delta only extends the open trailing value -> no reconversion
++            diff = slot.extend_open_value(raw_delta)
++            if diff is not None:
++                if not diff or not slot.open_value_streams:
++                    return None
++                slot.streamed_json += diff
++                return diff
++            slot.extend_open_value = None   # a parameter tag arrived: convert below whatever the delta holds
++        else:
++            structural = self._arg_structural_chars
++            if structural is not None and structural.isdisjoint(raw_delta):
++                return None
++
+         try:
+             current_json = converter(slot.args, True)
+         except (json.JSONDecodeError, ValueError, TypeError):
+@@ -970,22 +990,19 @@
+             current_json = self._fix_arg_types(current_json, slot.name)
+ 
+         prev = slot.streamed_json
+-        safe_json = self._safe_arg_prefix(current_json, slot.string_keys)
++        safe_json, value_streams = self._safe_arg_prefix(current_json, slot.string_keys)
+ 
+-        if not safe_json or safe_json == prev:
++        if not safe_json:
++            return None
++        if prev and not safe_json.startswith(prev):
+             return None
+ 
+-        if prev:
+-            if not safe_json.startswith(prev):
+-                return None
+-            diff = safe_json[len(prev) :]
+-        else:
+-            diff = safe_json
+-
+-        if diff:
+-            slot.streamed_json = safe_json
+-            return diff
+-        return None
++        slot.streamed_json = safe_json
++        if self._arg_value_extender is not None:
++            # deltas that only extend the open value skip the conversion above
++            slot.extend_open_value = self._arg_value_extender(slot.args)
++            slot.open_value_streams = value_streams
++        return safe_json[len(prev) :] or None
+ 
+     def _flush_arg_converter(self, idx: int) -> str | None:
+         converter = self._arg_converter
 diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/tokenizers/deepseek_v41_encoding.py vllm/tokenizers/deepseek_v41_encoding.py
 --- image-official/tokenizers/deepseek_v41_encoding.py	2026-09-09 23:38:04.000000000 -0700
 +++ vllm/tokenizers/deepseek_v41_encoding.py	2026-12-14 13:11:46.173271794 -0800

@@ -28,6 +28,10 @@ FILES=(
   model_executor/layers/sparse_attn_indexer.py
   model_executor/kernels/mhc/tilelang.py
   model_executor/layers/quantization/mxfp4.py
+  parser/deepseek_v4.py
+  parser/deepseek_v41.py
+  parser/engine/parser_engine.py
+  parser/engine/parser_engine_config.py
   model_executor/layers/quantization/modelopt.py
   model_executor/kernels/linear/mxfp8/marlin.py
   model_executor/kernels/linear/mxfp8/__init__.py

@@ -619,12 +619,23 @@ Outputs agree with the per-expert reference loop to 2e-3 - 7e-3 (1.6.3: 1.2e-2);
 3.3364 (+0.08%, per-window nll +0.0008 ± 0.0017). Served: prose 26.2 → 30.1 tok/s, code edit 65.7 → 71.0, 4 streams
 92.8 → 99.2, 8 streams 167, 24k prefill 2.57k → 2.82k tok/s.
 
+**Tool-call parser** (`patch_parser_tools.py`, `ktests/test_tool_parser.py`: 16/16, the shipped parser fails 4).
+The 0909 parser streamed a string argument only when a delta contained `>`: measured on the server, an 80 s
+`write_file` call arrived as 20 SSE chunks with silences of up to 18.5 s, and text without `>` would be silent until
+its closing tag, which is what trips a client's stream-idle timeout. Back-ported from vllm#58780 with the engine hook
+of #61253: an `arg_value_extender` streams every delta of an open `string="true"` value as escaped JSON text without
+reconverting (9,260 characters in 32-character chunks: 293 argument deltas instead of 5, exact round trip at chunk
+sizes 1 / 7 / 32 / 4096, values containing markup included). Also: a parameter without the `string` attribute is
+kept (it was dropped, leaving a call with `{}`); `<｜DSML｜ tool_calls>` (V4's wrapper name with V4.1 spacing, #62517)
+opens a tool block instead of leaking into `content`; an invoke without the wrapper is still a call; text after the
+block is dropped. This engine takes one literal per terminal, so the opener variant is a second terminal with the
+first one's transitions. #73288 and #73873 (open upstream) are not ported.
+
 **Looked at, not taken.** #60613 (no caller passes `out=` here), #65926 (fallback kernels only), tokenizer
 deep-copy / prefix-token-cache work (#73046, #71502: render + tokenize is 0.3 s for a 184k-token history),
 everything Blackwell / ROCm / FlashInfer / PCP / all-reduce, V2-runner PP transport (#70919, #71295). Upstream has
 merged Engram at a PP stage entry (#62208), the 1017 encoder (#62199) and DSpark under PP (#66063, V2 runner) but
-still has no Ampere sparse-MLA path (#64783 open) and no image newer than 0909. Tool-call parser fixes (#62517,
-#58780; #73288, #73873 open) are the next candidates.
+still has no Ampere sparse-MLA path (#64783 open) and no image newer than 0909.
 
 **The hardware ceiling.** Morrowmake's `dsv41-flash-cmp170hx-recipe` 1.0.2 serves the same 1017 hybrid on four of
 these cards with tensor parallelism at 297 tok/s (code) / 170 (prose) for one user and up to 868 at eight, on PCIe
