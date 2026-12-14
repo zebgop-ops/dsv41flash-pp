@@ -109,7 +109,7 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/model_e
          and correction_bias.dtype == torch.float32
 diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/model_executor/layers/quantization/__init__.py vllm/model_executor/layers/quantization/__init__.py
 --- image-official/model_executor/layers/quantization/__init__.py	2026-09-09 23:38:04.000000000 -0700
-+++ vllm/model_executor/layers/quantization/__init__.py	2026-10-17 17:35:44.300442950 -0700
++++ vllm/model_executor/layers/quantization/__init__.py	2026-12-14 12:03:41.477057182 -0800
 @@ -10,6 +10,7 @@
  logger = init_logger(__name__)
  
@@ -118,12 +118,26 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/model_e
      "awq",
      "auto_awq",
      "fp8",
-@@ -187,6 +188,8 @@
+@@ -187,6 +188,22 @@
      for shorthand in _ONLINE_SHORTHANDS:
          method_to_config.setdefault(shorthand, OnlineQuantizationConfig)
  
 +    if quantization == "exl3" and "exl3" not in _CUSTOMIZED_METHOD_TO_QUANT_CONFIG:
-+        import dsv41_exl3  # noqa: F401  dsv41 exl3 overlay: registers Exl3Config
++        try:
++            import dsv41_exl3  # noqa: F401  dsv41 exl3 overlay: registers Exl3Config
++        except ModuleNotFoundError:
++            # the overlay module is mounted only for EXL3 servers; every server walks all methods to
++            # detect its checkpoint format, so a native-format server gets a stub that never matches
++            import os as _dsv41_os
++            if _dsv41_os.environ.get("DSV41_EXL3") == "1":
++                raise
++
++            class _Exl3NotMounted:
++                @classmethod
++                def override_quantization_method(cls, hf_quant_cfg, user_quant, hf_config=None):
++                    return None
++
++            return _Exl3NotMounted
      # Update the `method_to_config` with customized quantization methods.
      method_to_config.update(_CUSTOMIZED_METHOD_TO_QUANT_CONFIG)
  
@@ -903,7 +917,7 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/models/
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/models/deepseek_v4_1/attention.py vllm/models/deepseek_v4_1/attention.py
 --- image-official/models/deepseek_v4_1/attention.py	2026-09-09 23:38:04.000000000 -0700
-+++ vllm/models/deepseek_v4_1/attention.py	2026-10-17 17:35:44.302724702 -0700
++++ vllm/models/deepseek_v4_1/attention.py	2026-12-14 12:08:44.879366803 -0800
 @@ -772,9 +772,12 @@
              compressor = self.compressor
  
@@ -923,7 +937,7 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/models/
                  self.head_dim,
                  bias=False,
 -                quant_config=None,
-+                quant_config=quant_config,  # dsv41 exl3: packed K=8 in EXL3 packs
++                quant_config=(quant_config if type(quant_config).__name__ == "Exl3Config" else None),  # dsv41 exl3: packed K=8 in EXL3 packs; bf16 otherwise
                  prefix=f"{prefix}.wk",
              )
              self.k_norm = RMSNorm(self.head_dim, config.rms_norm_eps)
@@ -1185,13 +1199,13 @@ diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/models/
                  block // HEAD_TILE_SIZE * BLOCK_TILE_SIZE * HEAD_TILE_SIZE
 diff -ruN '--exclude=_version.py' '--exclude=__pycache__' image-official/models/deepseek_v4_1/compressor.py vllm/models/deepseek_v4_1/compressor.py
 --- image-official/models/deepseek_v4_1/compressor.py	2026-09-09 23:38:04.000000000 -0700
-+++ vllm/models/deepseek_v4_1/compressor.py	2026-10-17 17:35:44.302197764 -0700
++++ vllm/models/deepseek_v4_1/compressor.py	2026-12-14 12:08:44.878925188 -0800
 @@ -221,7 +221,7 @@
              wkv_wgate_sizes,
              bias=False,
              return_bias=False,
 -            quant_config=None,
-+            quant_config=vllm_config.quant_config,  # dsv41 exl3: packed in EXL3 packs
++            quant_config=(vllm_config.quant_config if type(vllm_config.quant_config).__name__ == "Exl3Config" else None),  # dsv41 exl3: packed in EXL3 packs; bf16 otherwise
              disable_tp=True,
              prefix=f"{prefix}.fused_wkv_wgate",
          )

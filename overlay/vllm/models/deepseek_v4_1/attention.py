@@ -1101,7 +1101,7 @@ class DeepseekV4Indexer(nn.Module):
                 main_head_dim,
                 self.head_dim,
                 bias=False,
-                quant_config=quant_config,  # dsv41 exl3: packed K=8 in EXL3 packs
+                quant_config=(quant_config if type(quant_config).__name__ == "Exl3Config" else None),  # dsv41 exl3: packed K=8 in EXL3 packs; bf16 otherwise
                 prefix=f"{prefix}.wk",
             )
             self.k_norm = RMSNorm(self.head_dim, config.rms_norm_eps)

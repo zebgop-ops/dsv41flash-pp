@@ -157,6 +157,9 @@ serve/run-dsv41-pp4.sh   production launcher (preflight, mounts, all flags); run
                          run-dsv41-exl3-pp4.sh for the 1017 EXL3 2.9 bpw pack (all experts on the GPUs, FINDINGS.md §11)
                          run-dsv41-hybrid-pp4.sh: EXL3 routed experts + the abliterated FP8 dense weights, DSpark,
                          8 sequences (tools/make-hybrid.py builds the snapshot; FINDINGS.md §12)
+                         run-dsv41-1214-pp4.sh: the 1214 refresh as a hybrid (PixelML EXL3 experts, official dense,
+                         abliteration by tools/fetch-dense.py, snapshot by tools/make-hybrid-pack.py; FINDINGS.md §13);
+                         run-dsv41-1214-native-pp4.sh: the unquantized 1214 reference (needs the full checkpoint)
 overlay/exl3/            dsv41_exl3.py: EXL3 (ExLlamaV3 trellis) routed experts + dense linears for this image
                          (ported from Mia'a AI Lab's GB10 overlay; one stream for every exllamav3 kernel)
 exl3/                    build-exllamav3.sh builds exllamav3 1.6.3's CUDA extension for sm_80 inside the image

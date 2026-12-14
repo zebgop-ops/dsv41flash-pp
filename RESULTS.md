@@ -250,6 +250,20 @@ The same benchmarks also show the DSpark speedup on reasoning-heavy batches of 6
 The same benchmarks also show the DSpark speedup on reasoning-heavy batches of 6-8 requests: HumanEval+ generation
 10 min (pure pack with n-gram: 22), MBPP+ 19 min (38), GSM8K-200 568 s (778).
 
+### DeepSeek-V4.1-Flash-1214 hybrid (`serve/run-dsv41-1214-pp4.sh`, :8009)
+
+PixelML's uncalibrated EXL3 K=3 routed experts + the official dense weights with OpenUncensored's abliteration
+laid over them; n-gram K=3, 10,10,10,10, 8 sequences, 2.0M-token KV pool. FINDINGS §13.
+
+| metric | 1017 hybrid (:8008) | 1214 unquantized | 1214 hybrid |
+|---|---|---|---|
+| wikitext-2 perplexity | 2.8200 | 2.8573 | 3.3336 (+16.7% vs unquantized 1214) |
+| Python stdlib code perplexity | 1.3753 | – | 1.4812 |
+| MMLU-1000 | 84.0% | 84.0% (first 300) | 78.5% (77.8% without the abliteration; 78.0% on those 300) |
+| prose / code edit (specbench, thinking on) | 31.7-32.0 / 68.5-69.4 tok/s (DSpark) | ~13 tok/s | 26.2 / 65.7 tok/s (n-gram) |
+| 4 prose streams | 84-91 tok/s | – | 92.8 tok/s |
+| tools, vision, 29k needle | pass | – | 3 parallel tool calls, mmtest 5/5, recalled |
+
 ## Memory
 
 | rank | layers | GPU weights + non-torch | KV pool |

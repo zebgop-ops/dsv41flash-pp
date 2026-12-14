@@ -221,7 +221,7 @@ class DeepseekCompressor(nn.Module):
             wkv_wgate_sizes,
             bias=False,
             return_bias=False,
-            quant_config=vllm_config.quant_config,  # dsv41 exl3: packed in EXL3 packs
+            quant_config=(vllm_config.quant_config if type(vllm_config.quant_config).__name__ == "Exl3Config" else None),  # dsv41 exl3: packed in EXL3 packs; bf16 otherwise
             disable_tp=True,
             prefix=f"{prefix}.fused_wkv_wgate",
         )

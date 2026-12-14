@@ -527,6 +527,55 @@ bandwidth-bound. The CPU-side metadata round trip it also removes stays ahead of
 **Self-check.** The one-time tiered-prefill comparison used to run on the memory-profiling pass
 (placeholder activations, all tokens on 6 experts) and always logged NaN; it now waits for finite input.
 
+## 13. The 1214 checkpoint: an uncalibrated expert pack costs six MMLU points
+
+`deepseek-ai/DeepSeek-V4.1-Flash-1214` (2026-12-14) is again a weights-only refresh: `config.json` and the
+tokenizer are byte-identical to 1017, every weight shard changed, including the Engram tables (range-sampled
+against 1017: different, so 1214 needs its own shards 47/48). The reference `encoding.py` changed 224 lines, all
+of it special-token span tracking (a literal control token inside user or tool text is tokenized as text); the
+rendered prompts are byte-identical on DeepSeek's five test cases, so the 1017 encoder port is unchanged. Three
+parallel tool calls in one turn come back as three `tool_calls` through the existing parser.
+
+**Building the hybrid without the 475 GiB checkpoint.** `PixelML/DeepSeek-V4.1-Flash-1214-EXL3-3bpw` already has
+our hybrid's layout (EXL3 routed experts, everything else the official bytes, no Engram), so
+`tools/make-hybrid-pack.py` links its shards, the two official Engram shards and, optionally, a file of
+replacement dense tensors, and writes the merged index from the shards' own headers (the pack's index lists
+46,080 `.mcg` names its files do not hold). The abliteration comes from
+`OpenUncensored/DeepSeek-V4.1-Flash-1214-Uncensored`: `tools/fetch-dense.py` pulls only its 1,251 non-routed
+main-layer tensors (6.7 GiB) with HTTP range requests and first checks 200 routed-expert tensors across all 40
+layers against the official repo (identical: it edits `attn.wo_b` and `shared_experts.w2` only).
+`yetalabs/...-Abliterated` edits routed experts' `w2` in layers 10-25 and cannot be paired with an expert pack.
+
+**The pack is lossy, and the proof needed the unquantized model.** Same harness as §11-12:
+
+| build | wikitext-2 ppl | MMLU |
+|---|---|---|
+| 1017 unquantized (MXFP4 experts) | 2.7530 | – |
+| 1017 hybrid, LibertAI calibrated pack | 2.8200 (+2.4%) | 84.0% of 1000 |
+| 1214 unquantized (MXFP4 experts, 12 CPU layers, `serve/run-dsv41-1214-native-pp4.sh`) | 2.8573 | 84.0% of 300 |
+| 1214 hybrid, PixelML pack, official dense | 3.3349 (+16.7%, nll +0.154 ± 0.011) | 77.8% of 1000; 77.3% on the same 300 (p = 0.001) |
+| 1214 hybrid, PixelML pack, abliterated dense | 3.3336 | 78.5% of 1000 (vs official dense p = 0.34) |
+
+So the refresh itself moves wikitext by +3.8% and MMLU not at all, the abliteration is free, and the pack costs
++16.7% perplexity and about six MMLU points. Its card says why: identity Hessian, no calibration, "quality not
+yet measured". A 3-bit trellis fitted to the weights alone is seven times worse on perplexity than one fitted to
+activations at slightly fewer bits. Python stdlib code perplexity moves less (1.4812 vs 1.3753 for the 1017
+hybrid, +7.7%).
+
+**Memory.** K=3 on all 40 layers is ~8 GiB more than LibertAI's 1017 mix (layers 18-22 at K=2): 53.4 / 52.1 /
+52.5 / 54.0 GiB per rank before KV on 10,10,10,10, KV pool 2.0M tokens, and no room for the 8.4 GiB DSpark
+drafter, so n-gram drafting (prose 26 tok/s, code edit 66 tok/s, 4 streams 93 tok/s aggregate).
+
+**No calibrated alternative yet.** `BobClawblaw/...-EXL3-2.5bpw-dense6bpw-mcg` is calibrated (full Hessians,
++2.9% wikitext on its card) but its trellis is 40 words per tile, a half-integer rate, with the `mcg` codebook;
+exllamav3 decodes half-integer rates with `mul1` only (still true in 1.7.4), so it is a TensorFold-only dialect.
+
+**Two regressions the EXL3 patches had left in native-format servers**, found when the unquantized baseline
+would not boot: the quantization registry imported `dsv41_exl3` whenever vLLM walked all methods to detect a
+checkpoint (the module is mounted only for EXL3 servers; now a stub that never matches), and the compressor
+`fused_wkv_wgate` and indexer `wk` layers, bf16 in the checkpoint, were handed the FP8 quant config (now only an
+`Exl3Config`). The 1017 native server (:8007) was broken by the same two since October.
+
 ## Diagnostic switches (all off by default)
 
 | switch | effect |

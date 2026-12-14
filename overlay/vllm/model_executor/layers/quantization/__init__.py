@@ -189,7 +189,21 @@ def get_quantization_config(quantization: str) -> type[QuantizationConfig]:
         method_to_config.setdefault(shorthand, OnlineQuantizationConfig)
 
     if quantization == "exl3" and "exl3" not in _CUSTOMIZED_METHOD_TO_QUANT_CONFIG:
-        import dsv41_exl3  # noqa: F401  dsv41 exl3 overlay: registers Exl3Config
+        try:
+            import dsv41_exl3  # noqa: F401  dsv41 exl3 overlay: registers Exl3Config
+        except ModuleNotFoundError:
+            # the overlay module is mounted only for EXL3 servers; every server walks all methods to
+            # detect its checkpoint format, so a native-format server gets a stub that never matches
+            import os as _dsv41_os
+            if _dsv41_os.environ.get("DSV41_EXL3") == "1":
+                raise
+
+            class _Exl3NotMounted:
+                @classmethod
+                def override_quantization_method(cls, hf_quant_cfg, user_quant, hf_config=None):
+                    return None
+
+            return _Exl3NotMounted
     # Update the `method_to_config` with customized quantization methods.
     method_to_config.update(_CUSTOMIZED_METHOD_TO_QUANT_CONFIG)
 

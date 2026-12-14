@@ -28,7 +28,21 @@ patch("model_executor/layers/quantization/__init__.py", [
     ('QuantizationMethods = Literal[\n    "awq",\n', 'QuantizationMethods = Literal[\n    "exl3",  # dsv41 exl3 overlay\n    "awq",\n'),
     ('    # Update the `method_to_config` with customized quantization methods.\n    method_to_config.update(_CUSTOMIZED_METHOD_TO_QUANT_CONFIG)\n',
      '    if quantization == "exl3" and "exl3" not in _CUSTOMIZED_METHOD_TO_QUANT_CONFIG:\n'
-     '        import dsv41_exl3  # noqa: F401  dsv41 exl3 overlay: registers Exl3Config\n'
+     '        try:\n'
+     '            import dsv41_exl3  # noqa: F401  dsv41 exl3 overlay: registers Exl3Config\n'
+     '        except ModuleNotFoundError:\n'
+     '            # the overlay module is mounted only for EXL3 servers; every server walks all methods to\n'
+     '            # detect its checkpoint format, so a native-format server gets a stub that never matches\n'
+     '            import os as _dsv41_os\n'
+     '            if _dsv41_os.environ.get("DSV41_EXL3") == "1":\n'
+     '                raise\n'
+     '\n'
+     '            class _Exl3NotMounted:\n'
+     '                @classmethod\n'
+     '                def override_quantization_method(cls, hf_quant_cfg, user_quant, hf_config=None):\n'
+     '                    return None\n'
+     '\n'
+     '            return _Exl3NotMounted\n'
      '    # Update the `method_to_config` with customized quantization methods.\n    method_to_config.update(_CUSTOMIZED_METHOD_TO_QUANT_CONFIG)\n'),
 ], "dsv41 exl3 overlay")
 
@@ -76,11 +90,11 @@ patch("models/deepseek_v4_1/nvidia/vl_model.py", [
 # 4. compressor + indexer linears carry the quant config; compressor score without a dense weight
 patch("models/deepseek_v4_1/compressor.py", [
     ('            quant_config=None,\n            disable_tp=True,\n            prefix=f"{prefix}.fused_wkv_wgate",\n',
-     '            quant_config=vllm_config.quant_config,  # dsv41 exl3: packed in EXL3 packs\n            disable_tp=True,\n            prefix=f"{prefix}.fused_wkv_wgate",\n'),
+     '            quant_config=(vllm_config.quant_config if type(vllm_config.quant_config).__name__ == "Exl3Config" else None),  # dsv41 exl3: packed in EXL3 packs; bf16 otherwise\n            disable_tp=True,\n            prefix=f"{prefix}.fused_wkv_wgate",\n'),
 ], "dsv41 exl3")
 patch("models/deepseek_v4_1/attention.py", [
     ('                bias=False,\n                quant_config=None,\n                prefix=f"{prefix}.wk",\n',
-     '                bias=False,\n                quant_config=quant_config,  # dsv41 exl3: packed K=8 in EXL3 packs\n                prefix=f"{prefix}.wk",\n'),
+     '                bias=False,\n                quant_config=(quant_config if type(quant_config).__name__ == "Exl3Config" else None),  # dsv41 exl3: packed K=8 in EXL3 packs; bf16 otherwise\n                prefix=f"{prefix}.wk",\n'),
     ('            def compressor_kv_score() -> torch.Tensor:\n                return torch.mm(\n                    hidden_states,\n                    compressor.fused_wkv_wgate.weight.T,\n                    out_dtype=torch.float32,\n                )\n',
      '            def compressor_kv_score() -> torch.Tensor:\n'
      '                _lin = compressor.fused_wkv_wgate\n'
