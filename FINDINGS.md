@@ -576,6 +576,61 @@ checkpoint (the module is mounted only for EXL3 servers; now a stub that never m
 `fused_wkv_wgate` and indexer `wk` layers, bf16 in the checkpoint, were handed the FP8 quant config (now only an
 `Exl3Config`). The 1017 native server (:8007) was broken by the same two since October.
 
+## 14. December upstream audit: one hole closed, one free speedup
+
+Audit of vLLM v0.32-v0.35, exllamav3 1.7 and the CMP 170HX forks against this stack (0909 image + overlay, V1
+runner, PP4 on x4 links).
+
+**Control tokens in client text were real control tokens** (`patch_special_tokens.py`, back-port of
+vllm-project/vllm#68468). The V4.1 tokenizer rendered the conversation to one string and encoded it, so
+`<｜User｜>` / `<｜Assistant｜>` / `<think>` / the DSML markers written inside a user message, a tool result, a tool
+definition or a tool-call argument came out as the control tokens: a tool result with a fake user and assistant
+marker produced three real user turns instead of two. Now every added token in client text is wrapped in
+per-request sentinels before rendering; the prompt is split at the sentinels, template-emitted control tokens
+keep their ids and everything else is encoded by a copy of the tokenizer without the added vocabulary (the
+reference encoder's 1214 "special spans", done the way upstream did it). Assistant text keeps the eight grounding
+tokens. `ktests/test_special_tokens.py` against the pre-patch tokenizer: clean prompts token-identical in six
+configurations, injected text adds no control tokens (29 vs 29; 59 before) and decodes to the same characters,
+tool definitions covered, `tokenize=False` cannot be used to get the text re-tokenized; DeepSeek's five golden
+encoding cases still pass. Rendering a 201-message history with a marker in every tool result takes 44 ms
+(315 ms on the old path). This closes forged turns, not prompt injection: the abliterated 1214 build still obeys
+a plain-text "new instruction" planted in a tool result.
+
+**Encoder-cache references of a waiting request** (`patch_mm_free.py`, the applicable part of #70242): a waiting
+request that took a cache hit and then could not be scheduled kept its reference. In this configuration (drafter
+look-ahead at most 1, images always separated by at least one token) the path is hard to reach; the fix is three
+lines. #72409 (open, the running-queue counterpart under KV exhaustion) is not applied. Upstream's own fix for the
+adjacent-image deadlock of §12 is #60553.
+
+**exllamav3 1.7.4 kernels** (`exl3/build-exllamav3-ref.sh v1.7.4 174`, `DSV41_EXL3_SITE=site-174`, default for the
+1214 server). 1.7 reworked the block-sparse MoE kernel shapes for K=3 (coalesced warp loads, no register spills).
+`exl3_moe` and `exl3_moe_coop` gained an `act_limit2` argument and `exl3_moe` a trailing `order`; the overlay
+passes them when the extension has `exl3_moe_rows` (`_abi17`). Layer 23 of the 1214 pack, one card, CUDA-graph
+replay:
+
+| tokens | cooperative, 1.6.3 | cooperative, 1.7.4 | fused (both) |
+|---|---|---|---|
+| 1 | 253 µs | 199 µs (−22%) | 376 µs |
+| 4 | 872 µs | 756 µs (−13%) | 1270 µs |
+| 16 | 3191 µs | 2709 µs (−15%) | 3990 µs |
+| 42 | 6886 µs | 5872 µs (−15%) | 8350 µs |
+
+Outputs agree with the per-expert reference loop to 2e-3 - 7e-3 (1.6.3: 1.2e-2); wikitext perplexity 3.3336 →
+3.3364 (+0.08%, per-window nll +0.0008 ± 0.0017). Served: prose 26.2 → 30.1 tok/s, code edit 65.7 → 71.0, 4 streams
+92.8 → 99.2, 8 streams 167, 24k prefill 2.57k → 2.82k tok/s.
+
+**Looked at, not taken.** #60613 (no caller passes `out=` here), #65926 (fallback kernels only), tokenizer
+deep-copy / prefix-token-cache work (#73046, #71502: render + tokenize is 0.3 s for a 184k-token history),
+everything Blackwell / ROCm / FlashInfer / PCP / all-reduce, V2-runner PP transport (#70919, #71295). Upstream has
+merged Engram at a PP stage entry (#62208), the 1017 encoder (#62199) and DSpark under PP (#66063, V2 runner) but
+still has no Ampere sparse-MLA path (#64783 open) and no image newer than 0909. Tool-call parser fixes (#62517,
+#58780; #73288, #73873 open) are the next candidates.
+
+**The hardware ceiling.** Morrowmake's `dsv41-flash-cmp170hx-recipe` 1.0.2 serves the same 1017 hybrid on four of
+these cards with tensor parallelism at 297 tok/s (code) / 170 (prose) for one user and up to 868 at eight, on PCIe
+Gen2 **x16** links (cards with the x16 capacitor modification); on x4 "it is bus-bound and far slower". This box
+negotiates width 4 of 16, which is why it runs pipeline-parallel.
+
 ## Diagnostic switches (all off by default)
 
 | switch | effect |

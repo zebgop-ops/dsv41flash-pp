@@ -163,6 +163,7 @@ serve/run-dsv41-pp4.sh   production launcher (preflight, mounts, all flags); run
 overlay/exl3/            dsv41_exl3.py: EXL3 (ExLlamaV3 trellis) routed experts + dense linears for this image
                          (ported from Mia'a AI Lab's GB10 overlay; one stream for every exllamav3 kernel)
 exl3/                    build-exllamav3.sh builds exllamav3 1.6.3's CUDA extension for sm_80 inside the image
+                         build-exllamav3-ref.sh builds another release next to it (v1.7.4 -> site-174, DSV41_EXL3_SITE)
                          (wheel/, site/, src/, tune-cache/ are local: not in the repo)
 q3/int3study.py          INT3 vs MXFP4 error study on real experts (why plain INT3 was not worth building)
 overlay/vllm/            the Python overlay, mounted over the image's vllm package
@@ -174,6 +175,8 @@ overlay/patch_*.py       anchor-based, idempotent patch scripts; apply-overlay.s
                          (patch_exl3: registry, packed head/wo_a names, compressor + indexer quant config,
                          EXL3 o-projection, single-stream model — FINDINGS.md §11)
                          (patch_index_filter: per-tensor shard selection for hybrid snapshots — FINDINGS.md §12)
+                         (patch_special_tokens: control tokens spelled in client text are plain text, vllm#68468 —
+                         FINDINGS.md §14; ktests/test_special_tokens.py)
                          (patch_mm_free: encoder-cache entries freed without the drafter look-ahead; adjacent
                          images deadlocked a request under DSpark — FINDINGS.md §12; tools/mmtest.py checks it)
 overlay/make-overlay.sh  extracts pristine files from the image (for diffing / re-seeding)

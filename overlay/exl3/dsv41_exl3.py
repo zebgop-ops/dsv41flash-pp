@@ -185,6 +185,12 @@ def make_linear_exl3(trellis, suh, svh, marker, *, codebook="mul1", out_dtype=to
     return cls(**kw)
 
 
+def _abi17(value):
+    """exllamav3 1.7 added `act_limit2` (softcap activations only) to exl3_moe / exl3_moe_coop and a trailing
+    `order` to exl3_moe; 1.6 has neither. Returns the extra positional argument for a 1.7 extension, else none."""
+    return (value,) if hasattr(ext(), "exl3_moe_rows") else ()
+
+
 # ----------------------------------------------------------------------------- K map
 def load_k_map() -> dict[str, Any]:
     global _K_MAP
@@ -391,7 +397,7 @@ def moe_num_active() -> int:
 
 def _exl3_moe_launch(xh, out, expert_count, token_sorted, weight_sorted, temps, ptrs, layer, limit, num_active=None,
                      count_lo=1, count_hi=None, m_tile=16):
-    """One exl3_moe launch (exllamav3 1.6.x ABI: float K, num_active, det scratch off). Experts whose row
+    """One exl3_moe launch (exllamav3 1.6.x / 1.7.x ABI: float K, num_active, det scratch off). Experts whose row
     count lies outside [count_lo, count_hi] are skipped; m_tile = rows per GEMM tile (16, or 32/64 for mul1)."""
     if num_active is None:
         num_active = moe_num_active()
@@ -407,7 +413,7 @@ def _exl3_moe_launch(xh, out, expert_count, token_sorted, weight_sorted, temps, 
         bool(layer._exl3_mcg), bool(layer._exl3_mul1),
         bool(layer._exl3_mcg), bool(layer._exl3_mul1),
         bool(layer._exl3_mcg), bool(layer._exl3_mul1),
-        float(limit), int(num_active), None, None, int(count_lo), cap, int(m_tile),
+        float(limit), *_abi17(0.0), int(num_active), None, None, int(count_lo), cap, int(m_tile), *_abi17(None),
     )
 
 
@@ -506,7 +512,7 @@ def apply_exl3_coop_moe(x2d, ids, weights, layer, limit):
         None, None, None,
         float(layer._exl3_k_gate), float(layer._exl3_k_up), float(layer._exl3_k_down),
         bool(layer._exl3_mcg), bool(layer._exl3_mul1),
-        MOE_ACT_SILU, float(limit), True,
+        MOE_ACT_SILU, float(limit), *_abi17(0.0), True,
         sc["had_g"], sc["had_u"], sc["gu_g"], sc["gu_u"], sc["act"], sc["d_out"], sc["ctr"], out,
         None, None,
     )

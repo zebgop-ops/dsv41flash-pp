@@ -1080,6 +1080,9 @@ class Scheduler(SchedulerInterface):
 
                     if num_new_tokens == 0:
                         # The request cannot be scheduled.
+                        # dsv41 mm waiting free: drop encoder-cache hits pinned while planning it
+                        if request.has_encoder_inputs and not self.is_encoder_decoder:
+                            self.encoder_cache_manager.free(request)
                         break
 
                 # During async KV load, no forward pass is run yet.

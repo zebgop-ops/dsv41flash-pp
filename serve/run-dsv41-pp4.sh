@@ -61,7 +61,8 @@ if [ "$EXL3" = 1 ]; then
   if [ -z "$ENGRAM_MODEL_DIR" ] || [ ! -f "$HFCACHE${ENGRAM_MODEL_DIR#/hf}/model-00048-of-00048.safetensors" ]; then
     echo "DSV41_ENGRAM_MODEL_DIR must point (as a /hf/... container path) at a checkpoint with Engram shards 47/48"; exit 1
   fi
-  for d in "$RUNDIR/exl3/site/exllamav3_ext.cpython-312-x86_64-linux-gnu.so" "$RUNDIR/overlay/exl3/dsv41_exl3.py"; do
+  EXL3_SITE=${DSV41_EXL3_SITE:-site}   # exl3/site = exllamav3 1.6.3, exl3/site-174 = 1.7.4 (build-exllamav3-ref.sh)
+  for d in "$RUNDIR/exl3/$EXL3_SITE/exllamav3_ext.cpython-312-x86_64-linux-gnu.so" "$RUNDIR/overlay/exl3/dsv41_exl3.py"; do
     [ -e "$d" ] || { echo "missing $d (run exl3/build-exllamav3.sh)"; exit 1; }
   done
 elif [ -z "$SNAPSHOT" ] || [ ! -f "$REPO_DIR/snapshots/$SNAPSHOT/model-00048-of-00048.safetensors" ]; then
@@ -103,7 +104,7 @@ PREFIX_FLAG=--no-enable-prefix-caching   # DSV41_PREFIX_CACHE=1: reuse KV of sha
 EXL3_ENV=()
 if [ "$EXL3" = 1 ]; then
   mkdir -p "$RUNDIR/exl3/tune-cache"
-  MOUNTS+=(-v "$RUNDIR/exl3/site:/opt/dsv41/exl3-site:ro" -v "$RUNDIR/overlay/exl3:/opt/dsv41/exl3:ro" -v "$RUNDIR/exl3/tune-cache:/opt/dsv41/exl3-tune")
+  MOUNTS+=(-v "$RUNDIR/exl3/${DSV41_EXL3_SITE:-site}:/opt/dsv41/exl3-site:ro" -v "$RUNDIR/overlay/exl3:/opt/dsv41/exl3:ro" -v "$RUNDIR/exl3/tune-cache:/opt/dsv41/exl3-tune")
   PYPATH="$PYPATH:/opt/dsv41/exl3-site:/opt/dsv41/exl3"
   QUANT_ARGS+=(--quantization exl3)
   EXL3_ENV=(-e EXLLAMAV3_TUNE_CACHE=/opt/dsv41/exl3-tune -e EXL3_PRETUNE_ROWS="${EXL3_PRETUNE_ROWS:-1,2,3,4,6,8,12,16}" -e DSV41_EXL3_DENSE="${DSV41_EXL3_DENSE:-1}")

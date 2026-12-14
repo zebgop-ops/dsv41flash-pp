@@ -13,6 +13,8 @@ export DSV41_HF_REPO=${DSV41_HF_REPO:-local/DSv41-1017-EXL3-hybrid}
 export DSV41_INDEX_FILTER=${DSV41_INDEX_FILTER:-/hf/hub/models--local--DSv41-1017-EXL3-hybrid/snapshots/v1}
 export DSV41_SERVED=${DSV41_SERVED:-DSv41Flash1017EXL3}
 export DSV41_EXL3_DENSE=0      # no EXL3 dense linears: keep vLLM's aux streams and the shared-experts stream
+# Kernels: exllamav3 1.6.3 (exl3/site). DSV41_EXL3_SITE=site-174 selects the 1.7.4 build, measured 7-15% faster on
+# the 1214 hybrid (run-dsv41-1214-pp4.sh) but not yet run on this checkpoint.
 # DSpark, the checkpoint's own drafter (mtp.0-2, original FP4/FP8 bytes, 8.4 GiB with its embedding), taps layers 37-39,
 # so it lives on the last rank; 10,11,11,8 makes room for it (cuts at 10 and 21 sit inside index groups, covered by the
 # PP shadow plan). Measured vs n-gram K=3 on this build: prose 31-32 vs 26-27 tok/s, code edit 68-69 vs 58-65,

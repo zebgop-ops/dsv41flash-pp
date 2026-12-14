@@ -263,6 +263,7 @@ laid over them; n-gram K=3, 10,10,10,10, 8 sequences, 2.0M-token KV pool. FINDIN
 | prose / code edit (specbench, thinking on) | 31.7-32.0 / 68.5-69.4 tok/s (DSpark) | ~13 tok/s | 26.2 / 65.7 tok/s (n-gram) |
 | 4 prose streams | 84-91 tok/s | – | 92.8 tok/s |
 | tools, vision, 29k needle | pass | – | 3 parallel tool calls, mmtest 5/5, recalled |
+| with exllamav3 1.7.4 kernels (default since 2026-12-14) | – | – | prose 30.1 / code edit 71.0 tok/s, 4 streams 99, 8 streams 167, 24k prefill 2.82k tok/s; wikitext 3.3364 |
 
 ## Memory
 

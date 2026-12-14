@@ -18,6 +18,10 @@ export DSV41_NAME=${DSV41_NAME:-dsv41-1214-pp}
 export DSV41_PORT=${DSV41_PORT:-8009}
 export DSV41_SERVED=${DSV41_SERVED:-DSv41Flash1214}
 export DSV41_EXL3_DENSE=0      # no EXL3 dense linears: keep vLLM's aux streams and the shared-experts stream
+# exllamav3 1.7.4 kernels (exl3/build-exllamav3-ref.sh v1.7.4 174): the cooperative MoE kernel is 13-22% faster per
+# layer than 1.6.3's, same outputs (wikitext ppl +0.08%, CI includes 0): prose 30 vs 26 tok/s, code edit 71 vs 66,
+# 4 streams 99 vs 93, 24k prefill 2.8k vs 2.6k tok/s. DSV41_EXL3_SITE=site goes back to 1.6.3.
+export DSV41_EXL3_SITE=${DSV41_EXL3_SITE:-site-174}
 export DSV41_SPEC_METHOD=${DSV41_SPEC_METHOD:-ngram}
 export DSV41_PARTITION=${DSV41_PARTITION:-10,10,10,10}
 # 8 concurrent requests with decodes spread over the 4 micro-batches: at most 2 requests x 4 verify rows per step,
