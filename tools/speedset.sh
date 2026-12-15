@@ -1,7 +1,7 @@
 #!/bin/bash
 # Speed set for one running server: prose and code-edit streaming (thinking off), specbench (thinking on),
 # and 4 concurrent prose streams. usage: speedset.sh <url> <model> <tag>   -> prints one block
-URL=$1; export DSV41_MODEL=$2; tag=$3; cd /home/r/dsv41-run
+URL=$1; export DSV41_MODEL=$2; tag=$3; cd "${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
 echo "== $tag $(date -u +%T)"
 echo -n "prose 400 (stream): "; timeout 600 python3 tools/itl.py $URL 400 2>&1 | tail -1 | grep -o "total [0-9]* chunks in [0-9.]*s"
 CE="Here is a Python file:\n$(sed -n '/^CODE = /,/^'"'''"'$/p' tools/specbench.py | sed '1d;$d')\nRewrite the whole file with one change: add a --dry-run flag that prints each job's command instead of running it. Output the complete updated file in a single code block, nothing else."

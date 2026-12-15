@@ -2,7 +2,7 @@
 # Build exllamav3 (its CUDA extension for sm_80) inside the serving image, CPU only, into exl3/wheel/.
 # usage: build-exllamav3.sh [git ref]   (default v1.6.3)
 set -eu
-REF=${1:-v1.6.3}; HERE=/home/r/dsv41-run/exl3; IMG=${DSV41_IMG:-vllm/vllm-openai:deepseekv41-flash-0909}
+REF=${1:-v1.6.3}; HERE=${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}/exl3; IMG=${DSV41_IMG:-vllm/vllm-openai:deepseekv41-flash-0909}
 [ -d "$HERE/src/exllamav3/.git" ] || git clone -q https://github.com/turboderp-org/exllamav3.git "$HERE/src/exllamav3"
 git -C "$HERE/src/exllamav3" fetch -q --tags origin && git -C "$HERE/src/exllamav3" checkout -q "$REF"
 echo "exllamav3 at $(git -C "$HERE/src/exllamav3" rev-parse --short HEAD) ($REF)"

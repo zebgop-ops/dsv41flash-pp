@@ -7,7 +7,7 @@
 set -u
 tag=${1:-1017}; URL=http://localhost:${DSV41_PORT:-8007}; NAME=${DSV41_NAME:-dsv41-1017-pp}
 export DSV41_MODEL=${DSV41_MODEL:-DSv41Flash1017}
-cd /home/r/dsv41-run
+cd "${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
 for i in $(seq 1 240); do curl -s -m 5 "$URL/health" -o /dev/null && break; docker ps --format '{{.Names}}' | grep -qx "$NAME" || { echo "container $NAME is gone"; exit 1; }; sleep 15; done
 curl -s -m 5 "$URL/health" -o /dev/null || { echo "server never came up"; exit 1; }
 echo "== $tag up $(date -u +%FT%T)"

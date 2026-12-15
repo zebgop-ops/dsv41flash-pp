@@ -3,7 +3,7 @@
 # has seen no request for QUIET minutes; while a step runs, stop it (process group) as soon as a request arrives,
 # then wait for quiet again and rerun it (generation steps resume from their per-item caches).
 # usage: bench-guarded.sh <tag>      -> eval/*-<tag>-*, log on stdout
-set -u; cd /home/r/dsv41-run
+set -u; cd "${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
 tag=$1; URL=http://localhost:8008; export DSV41_MODEL=DSv41Flash1017EXL3; QUIET=${QUIET:-10}
 posts() { journalctl -u vllm-front --since "$1 min ago" --no-pager 2>/dev/null | grep -c POST; }
 wait_quiet() { local said=0; while [ "$(posts $QUIET)" -gt 0 ]; do [ $said = 0 ] && echo "   waiting for $QUIET quiet minutes ($(date -u +%T))" && said=1; sleep 60; done; }

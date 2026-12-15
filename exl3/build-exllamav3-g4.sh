@@ -3,7 +3,7 @@
 # 70 SMs co-resident instead of 64 of 70), so the kernel's spinning group barriers cannot deadlock against
 # kernels running on other streams (attention aux streams, NCCL). Output: exl3/wheel-g4, unpacked to exl3/site-g4.
 set -eu
-HERE=/home/r/dsv41-run/exl3; IMG=${DSV41_IMG:-vllm/vllm-openai:deepseekv41-flash-0909}
+HERE=${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}/exl3; IMG=${DSV41_IMG:-vllm/vllm-openai:deepseekv41-flash-0909}
 rm -rf "$HERE/src/exllamav3-g4" && cp -r "$HERE/src/exllamav3" "$HERE/src/exllamav3-g4"
 H="$HERE/src/exllamav3-g4/exllamav3/exllamav3_ext/quant/exl3_devctx.cuh"
 grep -q "define MOE_MAX_GROUPS 64" "$H" && sed -i 's/#define MOE_MAX_GROUPS 64/#define MOE_MAX_GROUPS 4   \/\/ dsv41: 4 x 8 SMs co-resident (was 64)/' "$H"

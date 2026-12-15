@@ -336,7 +336,7 @@ exact rows, 4.2 M rows/s warm.
   14.2 s / 400 tok, prefill 2.9k tok/s at 10k. DSpark needs 8.4 GiB on rank 3 -> only with 38-39 on the CPU
   (256k) or with an 11-layer rank at 131k; both rejected (CPU layers / margins). 1M max-model-len: the
   profiling transient plus an 11-layer rank or the draft leaves no KV memory. Standalone repo
-  /home/r/dsv41reap-pp -> github.com/zebgop-ops/dsv41reap-pp. Soak 600 s x4 running.
+  ~/dsv41reap-pp -> github.com/zebgop-ops/dsv41reap-pp. Soak 600 s x4 running.
 - 2026-09-12 19:10 PT — MEASURED the REAP pruning loss (both checkpoints on this stack, identical
   inputs; tools/quality.py + qcompare.py, datasets per eval/README.md). wikitext-2 (67,131 tok):
   2.7147 -> 3.4821 = +28.3% ppl (paired per-window +0.2495 +-0.0419 nats). Python stdlib code

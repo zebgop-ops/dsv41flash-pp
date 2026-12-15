@@ -24,4 +24,4 @@ else
 fi
 export DSV41_UTIL=${DSV41_UTIL:-0.93}       # ~3.5 GiB of slack per card (61-63 GiB used has crashed before)
 export DSV41_MAXLEN=${DSV41_MAXLEN:-524288}   # 512k; the KV pool holds several of these
-exec /home/r/dsv41-run/run-dsv41-pp4.sh "$@"
+exec "$(dirname "$(readlink -f "$0")")/run-dsv41-pp4.sh" "$@"

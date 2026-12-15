@@ -5,7 +5,7 @@
 set -u
 tag=${1:-1017}; URL=http://localhost:${DSV41_PORT:-8007}
 export DSV41_MODEL=${DSV41_MODEL:-DSv41Flash1017}
-cd /home/r/dsv41-run
+cd "${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
 until grep -q "== $tag done\|server never came up\|container .* is gone" "eval-$tag-run.log" 2>/dev/null; do sleep 30; done
 grep -q "== $tag done" "eval-$tag-run.log" || { echo "eval-1017.sh did not finish cleanly"; exit 1; }
 for b in humanevalplus mbppplus; do

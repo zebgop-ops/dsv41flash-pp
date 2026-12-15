@@ -2,10 +2,11 @@
 """GSM8K (first 200 test items) exactly as glm53-run/eval/run_eval.py scores it: same prompt, '####' answer
 parsing, greedy, max_tokens 12000, server-default reasoning, concurrency 6. GSM8K only (run_eval.py's HumanEval
 half executes model code on the host). usage: gsm8k.py <tag> <url> <model>  -> eval/gsm8k-<tag>.json"""
-import json, re, sys, time, urllib.request, concurrent.futures as cf
+import json, os, re, sys, time, urllib.request, concurrent.futures as cf
 tag, base, MODEL = sys.argv[1], sys.argv[2], sys.argv[3]
 URL = base + "/v1/chat/completions"
-DATA = "/home/r/glm53-run/eval/data/gsm8k_200.json"
+RUN = os.environ.get("DSV41_RUN") or os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+DATA = os.path.join(os.environ.get("DSV41_EVAL_DATA") or os.path.join(os.path.dirname(RUN), "glm53-run", "eval", "data"), "gsm8k_200.json")
 def chat(prompt, max_tokens=12000):
     body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 0}
     err = None
@@ -33,7 +34,7 @@ with cf.ThreadPoolExecutor(6) as ex:
         res.append(r)
         if len(res) % 20 == 0:
             print(f"  gsm8k: {len(res)}/{len(data)} acc so far {sum(x['ok'] for x in res)/len(res):.3f}", flush=True)
-json.dump(res, open(f"/home/r/dsv41-run/eval/gsm8k-{tag}.json", "w"), indent=1)
+json.dump(res, open(os.path.join(RUN, "eval", f"gsm8k-{tag}.json"), "w"), indent=1)
 acc = sum(x["ok"] for x in res) / len(res)
 print(f"SUMMARY {tag} {MODEL} | gsm8k: {sum(x['ok'] for x in res)}/{len(res)} = {acc:.3f} | truncated "
       f"{sum(x['finish']=='length' for x in res)} | errors {sum(x['finish']=='error' for x in res)} | "

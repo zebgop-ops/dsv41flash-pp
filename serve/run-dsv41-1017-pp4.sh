@@ -24,4 +24,4 @@ export DSV41_MAXLEN=${DSV41_MAXLEN:-262144}   # KV headroom is ~4 GiB per rank w
 # Smaller prefill chunks halve the eager-prefill activation peak that the profiler reserves on every rank
 # (~1 GiB each); prefill here is bound by the GPU attention path, not by chunk size.
 export DSV41_BATCHED=${DSV41_BATCHED:-1088}   # must exceed max_tokens_per_mm_item (1025) for the image profiling pass
-exec /home/r/dsv41-run/run-dsv41-pp4.sh "$@"
+exec "$(dirname "$(readlink -f "$0")")/run-dsv41-pp4.sh" "$@"

@@ -1,4 +1,5 @@
-"""CPU-only check of the PP shadow plan against the V4.1 config (vllm stubs)."""
+"""CPU-only check of the PP shadow plan against the V4.1 config (vllm stubs).
+usage: test_pp_plan.py <partition, e.g. 8,6,10,16> <the model's config.json>"""
 import sys, types, json
 # stub vllm.distributed / logger
 class _PP: 
@@ -17,9 +18,9 @@ dist = mk("vllm.distributed", get_pp_group=lambda: _PP(CUR[0], 4))
 import torch  # noqa
 CUR = [0]
 import os; os.environ["VLLM_PP_LAYER_PARTITION"] = sys.argv[1] if len(sys.argv) > 1 else "8,6,10,16"
-sys.path.insert(0, "/home/r/dsv41-run/overlay")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))   # overlay/
 from hybrid import pp_shadow
-cfg = json.load(open(sys.argv[2] if len(sys.argv) > 2 else "/tmp/claude-1000/-home-r-claude/797f92eb-7c73-445f-bced-0f32d24e05f0/scratchpad/config.json"))["text_config"]
+cfg = json.load(open(sys.argv[2]))["text_config"]
 cfg = types.SimpleNamespace(**cfg)
 for r in range(4):
     CUR[0] = r

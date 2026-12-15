@@ -1,17 +1,16 @@
 #!/bin/bash
 # DeepSeek-V4.1-Flash-1214 (2026-12-14 weights refresh; same config/tokenizer/layout as 1017, new Engram tables) as a
-# hybrid: EXL3 routed experts + every other tensor as DeepSeek stored it (the official non-routed tensors come from
-# PixelML's pack, which carries them unchanged) + the official 1214 Engram shards, with the dense edits of
-# OpenUncensored's abliteration (attn.wo_b / ffn.shared_experts.w2; its routed experts are the official bytes,
-# checked by tools/fetch-dense.py) laid over them. Snapshots are built by tools/make-hybrid-pack.py:
-#   python3 -I tools/fetch-dense.py OpenUncensored/DeepSeek-V4.1-Flash-1214-Uncensored <dense.safetensors> deepseek-ai/DeepSeek-V4.1-Flash-1214
-#   python3 -I tools/make-hybrid-pack.py <PixelML snapshot> <official 1214 snapshot with shards 47/48> <out> [dense.safetensors] [--experts <snapshot>]
-# DSV41_1214_EXPERTS picks the routed experts:
-#   nixlab  (default) nixlab/DeepSeek-V4.1-Flash-1214-EXL3-2.9bpw: calibrated, K=3 with layers 18-22 at K=2 (the 1017
-#           pack's allocation), so the DSpark drafter fits on the last rank: 10,11,11,8, K=5, as run-dsv41-hybrid-pp4.sh.
-#   pixelml PixelML/DeepSeek-V4.1-Flash-1214-EXL3-3bpw: uncalibrated K=3 everywhere (+16.7% wikitext ppl, MMLU 78%
-#           vs 84% unquantized; FINDINGS §13), ~8 GiB more, no room for DSpark: n-gram on 10,10,10,10.
+# hybrid of four small sources, assembled by tools/make-hybrid-pack.py into a snapshot of symlinks:
+#   routed experts   nixlab/DeepSeek-V4.1-Flash-1214-EXL3-2.9bpw (calibrated; K=3, layers 18-22 K=2: the 1017 pack's
+#                    allocation, so the DSpark drafter fits on the last rank: 10,11,11,8, K=5)
+#   everything else  DeepSeek's own bytes, 17 GiB in models--local--DSv41-1214-nonrouted-official (tools/extract-nonrouted.py)
+#   Engram tables    shards 47/48 of deepseek-ai/DeepSeek-V4.1-Flash-1214
+#   abliteration     attn.wo_b / ffn.shared_experts.w2 of OpenUncensored/DeepSeek-V4.1-Flash-1214-Uncensored, laid over
+#                    the official ones (tools/fetch-dense.py; its routed experts are the official bytes)
+#   python3 -I tools/make-hybrid-pack.py <nonrouted dir> <official 1214 snapshot> <out> [dense.safetensors] --experts <nixlab snapshot>
 # DSV41_1214_VARIANT=official serves the same experts with DeepSeek's own dense weights (no abliteration).
+# DSV41_1214_EXPERTS=pixelml was PixelML's uncalibrated K=3 pack (+16.7% wikitext ppl, MMLU 78%; FINDINGS §13): its
+# snapshots and the pack were deleted on 2026-12-14; the option needs the pack and a rebuilt snapshot to work again.
 set -u
 VARIANT=${DSV41_1214_VARIANT:-abliterated}
 EXPERTS=${DSV41_1214_EXPERTS:-nixlab}
@@ -46,4 +45,5 @@ else
   export DSV41_PARTITION=${DSV41_PARTITION:-10,10,10,10}
   [ "${DSV41_SPEC:-3}" = 3 ] && export DSV41_CG_SIZES=${DSV41_CG_SIZES:-[1,2,3,4,6,8,12,16]}
 fi
-exec /home/r/dsv41-run/run-dsv41-exl3-pp4.sh "$@"
+# the launchers sit side by side; find the next one next to this file instead of by an absolute path
+exec "$(dirname "$(readlink -f "$0")")/run-dsv41-exl3-pp4.sh" "$@"

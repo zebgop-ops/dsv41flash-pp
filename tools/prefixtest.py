@@ -3,10 +3,11 @@
 P1 = doc + Q1, P2 = doc + Q2 (shares the doc prefix), P1 again (full hit), and a multi-turn follow-up
 (doc + Q1, the assistant's answer, Q3). Greedy, thinking off, top-5 logprobs on the first tokens.
 usage: prefixtest.py <url> <model> <save.json> [compare.json]"""
-import json, sys, time, urllib.request
+import json, os, sys, time, urllib.request
 URL, MODEL, SAVE = sys.argv[1], sys.argv[2], sys.argv[3]
 CMP = sys.argv[4] if len(sys.argv) > 4 else None
-doc = open("/home/r/dsv41-run/eval/stdlib-code.txt").read()[:24000]
+RUN = os.environ.get("DSV41_RUN") or os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+doc = open(os.path.join(RUN, "eval", "stdlib-code.txt")).read()[:24000]
 def chat(messages, n=120):
     body = {"model": MODEL, "messages": messages, "max_tokens": n, "temperature": 0, "logprobs": True, "top_logprobs": 5,
             "stream": True, "stream_options": {"include_usage": True}, "chat_template_kwargs": {"thinking": False}}

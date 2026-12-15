@@ -31,4 +31,4 @@ export DSV41_SEQS=${DSV41_SEQS:-8}
 if [ "$DSV41_SPEC_METHOD" = dspark ] && [ "$DSV41_SPEC" = 5 ]; then
   export DSV41_CG_SIZES=${DSV41_CG_SIZES:-[1,2,3,4,5,6,8,10,12,18,24]}
 fi
-exec /home/r/dsv41-run/run-dsv41-exl3-pp4.sh "$@"
+exec "$(dirname "$(readlink -f "$0")")/run-dsv41-exl3-pp4.sh" "$@"

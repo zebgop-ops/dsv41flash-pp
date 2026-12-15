@@ -3,11 +3,12 @@
 glm53-run/eval/run_gpqa.py (the GLM53UM numbers): greedy, server-default reasoning, 65,536-token budget,
 6 concurrent requests, final line "Answer: <letter>". Chat only, nothing is executed.
 Resumable: each finished item is appended to <out>.jsonl and skipped on a rerun.
-usage: gpqa.py <url> <model> <out.json> [data=/home/r/glm53-run/eval/data/gpqa_diamond.json]"""
+usage: gpqa.py <url> <model> <out.json> [data=$DSV41_EVAL_DATA/gpqa_diamond.json, default ../glm53-run/eval/data next to the run directory]"""
 import concurrent.futures as cf, json, os, re, sys, time, urllib.request
 
 URL, MODEL, OUT = sys.argv[1] + "/v1/chat/completions", sys.argv[2], sys.argv[3]
-DATA = sys.argv[4] if len(sys.argv) > 4 else "/home/r/glm53-run/eval/data/gpqa_diamond.json"
+RUN = os.environ.get("DSV41_RUN") or os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+DATA = sys.argv[4] if len(sys.argv) > 4 else os.path.join(os.environ.get("DSV41_EVAL_DATA") or os.path.join(os.path.dirname(RUN), "glm53-run", "eval", "data"), "gpqa_diamond.json")
 rows = json.load(open(DATA))["rows"]
 CACHE = OUT + "l" if OUT.endswith(".json") else OUT + ".jsonl"
 

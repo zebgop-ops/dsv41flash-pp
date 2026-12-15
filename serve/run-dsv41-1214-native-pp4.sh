@@ -13,4 +13,4 @@ export DSV41_PARTITION=${DSV41_PARTITION:-8,12,8,12}
 export DSV41_CPU_EXPERT_LAYERS=${DSV41_CPU_EXPERT_LAYERS:-7,15-19,27,35-39}
 export DSV41_MAXLEN=${DSV41_MAXLEN:-262144}
 export DSV41_BATCHED=${DSV41_BATCHED:-1088}
-exec /home/r/dsv41-run/run-dsv41-pp4.sh "$@"
+exec "$(dirname "$(readlink -f "$0")")/run-dsv41-pp4.sh" "$@"

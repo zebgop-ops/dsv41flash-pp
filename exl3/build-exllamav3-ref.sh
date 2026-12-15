@@ -3,7 +3,7 @@
 # or exl3/site (those belong to the running server). Output: exl3/wheel-<tag>, unpacked to exl3/site-<tag>.
 # usage: build-exllamav3-ref.sh <git ref, e.g. v1.7.4> <tag, e.g. 174>
 set -eu
-REF=$1; TAG=$2; HERE=/home/r/dsv41-run/exl3; IMG=${DSV41_IMG:-vllm/vllm-openai:deepseekv41-flash-0909}
+REF=$1; TAG=$2; HERE=${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}/exl3; IMG=${DSV41_IMG:-vllm/vllm-openai:deepseekv41-flash-0909}
 SRC="$HERE/src/exllamav3-$TAG"
 [ -d "$SRC/.git" ] || git clone -q https://github.com/turboderp-org/exllamav3.git "$SRC"
 git -C "$SRC" fetch -q --tags origin && git -C "$SRC" checkout -q "$REF"

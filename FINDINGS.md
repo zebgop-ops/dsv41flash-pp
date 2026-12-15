@@ -570,6 +570,19 @@ drafter, so n-gram drafting (prose 26 tok/s, code edit 66 tok/s, 4 streams 93 to
 +2.9% wikitext on its card) but its trellis is 40 words per tile, a half-integer rate, with the `mcg` codebook;
 exllamav3 decodes half-integer rates with `mul1` only (still true in 1.7.4), so it is a TensorFold-only dialect.
 
+**A calibrated pack fixes it (same day).** `nixlab/DeepSeek-V4.1-Flash-1214-EXL3-2.9bpw` (exllamav3 1.7.4,
+250 x 2048 calibration, `mul1`, integer rates, the 1017 pack's allocation: routed experts K=3 with layers 18-22 at
+K=2; built from the same official bytes, the two upstream revisions differ only in the README).
+`make-hybrid-pack.py --experts` takes only its routed experts and reads the K map per layer from the trellis shapes;
+the official non-routed tensors were first taken from PixelML's pack and then copied out of it into one 17 GiB
+file (`tools/extract-nonrouted.py`, 3,913 tensors read back identical), so the 208 GiB pack could be deleted. Wikitext perplexity 2.9359: +2.75% over the
+unquantized 1214 (nll +0.027 +- 0.006), against +16.7% for the identity-Hessian pack; MMLU-1000 83.9% (PixelML
+experts 78.5%, p < 1e-4; 1017 hybrid 84.0%, p = 1.0; unquantized 1214 on the common 300: 82.3% vs 84.0%, p = 0.30).
+With the K=2 layers back, the DSpark drafter fits on 10,11,11,8 exactly as for 1017 (53.0-54.3 GiB per rank before
+KV, pool 1.24M tokens): prose 35-36 tok/s, code edit 74-76, 4 streams ~99, 8 streams 157, 24k prefill 2.56k tok/s
+with the 1.7.4 kernels of section 14. The Engram store and the drafter's token embedding are now read through the
+snapshot's own index (`DSV41_ENGRAM_MODEL_DIR` = the snapshot), so nothing needs the full official checkpoint.
+
 **Two regressions the EXL3 patches had left in native-format servers**, found when the unquantized baseline
 would not boot: the quantization registry imported `dsv41_exl3` whenever vLLM walked all methods to detect a
 checkpoint (the module is mounted only for EXL3 servers; now a stub that never matches), and the compressor

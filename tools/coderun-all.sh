@@ -3,7 +3,7 @@
 # 4k token budget, retry anything that hit the cap at 16k, score in the sandbox, move on.
 # usage: coderun-all.sh <tag:launcher:port:model:container> ...
 set -u
-cd /home/r/dsv41-run
+cd "${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}"
 for spec in "$@"; do
   IFS=: read -r tag launcher port model container <<< "$spec"
   echo "===== $tag  $(date -u +%T)"

@@ -7,8 +7,9 @@ SOL=$(realpath "$1"); BENCH=$2; TMO=${3:-30}
 IMG=${DSV41_IMG:-vllm/vllm-openai:deepseekv41-flash-0909}   # already local, has numpy
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 cp "$SOL" "$WORK/solutions.json"
-cp "/home/r/dsv41-run/eval/$BENCH.json" "$WORK/$BENCH.json"
-cp /home/r/dsv41-run/tools/coderun.py "$WORK/coderun.py"
+RUN=${DSV41_RUN:-$(dirname "$(dirname "$(readlink -f "$0")")")}
+cp "$RUN/eval/$BENCH.json" "$WORK/$BENCH.json"
+cp "$RUN/tools/coderun.py" "$WORK/coderun.py"
 chmod -R a+rX "$WORK"   # the sandbox runs as nobody
 docker run --rm --network none --memory 4g --cpus 4 --pids-limit 512 \
   --security-opt no-new-privileges --cap-drop ALL --user 65534:65534 \

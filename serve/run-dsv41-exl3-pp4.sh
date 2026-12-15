@@ -31,4 +31,4 @@ export DSV41_PREFIX_CACHE=${DSV41_PREFIX_CACHE:-1}
 # Marlin W8A16 (8-bit, bf16 scales per 128 inputs): 1.46x faster at 1 token, 2.24x at 4, wikitext ppl
 # -0.10% (CI includes 0) vs the EXL3 kernels; costs ~0.6 GiB of KV per rank. EXL3_DENSE_W8=0 turns it off.
 export EXL3_DENSE_W8=${EXL3_DENSE_W8:-1}
-exec /home/r/dsv41-run/run-dsv41-pp4.sh "$@"
+exec "$(dirname "$(readlink -f "$0")")/run-dsv41-pp4.sh" "$@"
